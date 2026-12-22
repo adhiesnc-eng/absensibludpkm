@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Admin & Master Nakes — UPTD Puskesmas Sampanahan</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script defer src="./gas-client.js"></script>
+  <script defer src="./firebase-config.js"></script>
+  <style>
+    video { transform: scaleX(-1); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-14">
+
+  <header class="bg-slate-900 text-white shadow sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span class="text-[11px] uppercase tracking-wider text-teal-300 font-bold">UPTD Puskesmas Sampanahan</span>
+        <h1 class="font-bold text-base sm:text-lg leading-tight">Pengaturan & Master Nakes BLUD / PKM</h1>
+        <p class="text-xs text-slate-300">Lokasi induk Puskesmas tetap, input biodata dulu, daftar wajah belakangan</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <a href="./index.html" class="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-700 font-semibold">Portal Absen</a>
+        <a href="./izin-rekap.html" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 font-semibold">Izin / Rekap</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pt-4 space-y-5">
+    <div id="adminAlert" class="hidden p-3.5 rounded-2xl text-sm font-semibold border shadow-sm"></div>
+
+    <!-- PIN Gate -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div>
+        <h2 class="font-bold text-sm">Verifikasi PIN Admin</h2>
+        <p class="text-xs text-slate-500">Wajib diisi sebelum mengubah pengaturan, mendaftarkan nakes, atau merekam wajah.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="adminPinInput" type="password" placeholder="PIN Admin (1234)" class="border rounded-xl px-3 py-2 text-sm w-44" />
+        <button onclick="unlockAdminBanner()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+          Cek PIN
+        </button>
+      </div>
+    </div>
+
+    <!-- 1. Pengaturan Induk Puskesmas, Jam, Wajah & Keamanan GAS -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-sm">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div>
+          <h2 class="font-bold text-base">1. Lokasi Induk Puskesmas, Jam Kerja, Threshold & Keamanan GAS</h2>
+          <p class="text-xs text-slate-500">Titik absen utama dipatok di Induk UPTD Puskesmas Sampanahan; token Fonnte disimpan aman di Script Properties GAS.</p>
+        </div>
+        <button onclick="toggleSection('pengaturanBody')" class="text-xs font-bold text-blue-900 hover:underline">Sembunyikan / Tampilkan</button>
+      </div>
+
+      <div id="pengaturanBody" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Label Lokasi Induk (Tetap)</label>
+            <input id="setNamaLokasiInduk" type="text" class="w-full border rounded-xl px-3 py-2 text-sm bg-slate-50 font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Batas Jam Masuk</label>
+            <input id="setMasuk" type="time" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Batas Jam Pulang</label>
+            <input id="setPulang" type="time" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Latitude Induk Puskesmas</label>
+            <input id="setLat" type="number" step="any" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Longitude Induk Puskesmas</label>
+            <input id="setLng" type="number" step="any" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Radius Geofencing Induk (Meter)</label>
+            <input id="setRadius" type="number" min="10" max="5000" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Threshold Wajah (0.35 - 0.60)</label>
+            <input id="setThreshold" type="number" step="0.01" min="0.3" max="0.7" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">PIN Admin</label>
+            <input id="setPin" type="text" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Status Koneksi GAS Web App</label>
+            <input id="setGasStatus" type="text" readonly class="w-full border rounded-xl px-3 py-2 text-xs font-mono bg-slate-50 text-slate-700" />
+          </div>
+        </div>
+
+        <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
+          <p class="font-bold text-blue-950">Keamanan Token Fonnte via Google Apps Script:</p>
+          <p>• <b>FONNTE_TOKEN</b> tidak disimpan di kode GitHub Pages atau browser; simpan di <b>Script Properties</b> proyek GAS (<code>Code.gs</code>) dan isi URL deployment di <code>gas-client.js</code>.</p>
+          <p>• Placeholder pesan di GAS mendukung: <code>{nama}</code>, <code>{username}</code>, <code>{sandi}</code>, <code>{id}</code>, dan <code>{nrpKwt}</code>.</p>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="useCurrentGPS()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold px-4 py-2.5 rounded-xl">
+            Ambil Koordinat GPS Induk PKM
+          </button>
+          <button onclick="saveGlobalSettings()" class="bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold px-5 py-2.5 rounded-xl">
+            Simpan Pengaturan Induk PKM
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Input Biodata Master Nakes (Tanpa Kamera Dulu) -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+        <div>
+          <h2 class="font-bold text-base">2. Input Data Master Nakes PKM (ID & Username Otomatis)</h2>
+          <p class="text-xs text-slate-500">
+            Daftarkan semua nakes dulu tanpa menyalakan kamera. Perekaman wajah dilakukan belakangan lewat tombol <b>Daftar Wajah</b> pada tabel di bawah.
+          </p>
+        </div>
+        <button type="button" onclick="regenerateAutoIdAndUsername(true)"
+          class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300">
+          Generate Ulang ID & Username
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Nama Lengkap & Gelar *</label>
+          <input id="pNama" type="text" oninput="onBiodataInputChange()" placeholder="Contoh: Ns. Ahmad Fauzi, S.Kep"
+            class="w-full border rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">No. NRP / KWT *</label>
+          <input id="pNrpKwt" type="text" oninput="onBiodataInputChange()" placeholder="Contoh: NRP-2026-014 / KWT-008"
+            class="w-full border rounded-xl px-3 py-2 text-sm font-mono uppercase" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Unit / Ruang di Puskesmas *</label>
+          <input id="pUnit" list="pkmUnitList" type="text" placeholder="Contoh: UGD, Rawat Inap, Poli Umum"
+            class="w-full border rounded-xl px-3 py-2 text-sm" />
+          <datalist id="pkmUnitList">
+            <option value="UGD"></option>
+            <option value="Rawat Inap"></option>
+            <option value="Poli Umum"></option>
+            <option value="Poli Gigi"></option>
+            <option value="KIA / KB"></option>
+            <option value="Pustu Sampanahan Hilir"></option>
+            <option value="Bidan Desa Sampanahan Hilir"></option>
+            <option value="Bidan Desa Sampanahan"></option>
+            <option value="Bidan Desa Sukamaju"></option>
+            <option value="Bidan Desa Banjarsari"></option>
+            <option value="Farmasi / Laboratorium"></option>
+            <option value="Tata Usaha / Ambulans"></option>
+          </datalist>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">ID Pegawai (Otomatis)</label>
+          <input id="pId" type="text" data-manual="0" oninput="this.dataset.manual='1'"
+            class="w-full border rounded-xl px-3 py-2 text-sm font-mono uppercase bg-slate-50" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Username Login (Otomatis)</label>
+          <input id="pUsername" type="text" data-manual="0" oninput="this.dataset.manual='1'"
+            class="w-full border rounded-xl px-3 py-2 text-sm font-mono bg-slate-50" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Sandi (Password) *</label>
+          <input id="pSandi" type="text" placeholder="Minimal 4 karakter"
+            class="w-full border rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">No. WhatsApp Aktif *</label>
+          <input id="pNoWa" type="tel" placeholder="0812xxxxxxxx"
+            class="w-full border rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Jabatan & Status</label>
+          <div class="flex gap-1.5">
+            <input id="pJabatan" type="text" placeholder="Perawat / Bidan"
+              class="w-1/2 border rounded-xl px-2.5 py-2 text-sm" />
+            <select id="pStatus" class="w-1/2 border rounded-xl px-2 py-2 text-xs font-semibold bg-white">
+              <option value="BLUD Tetap">BLUD Tetap</option>
+              <option value="BLUD Kontrak/PJLP">BLUD Kontrak/PJLP</option>
+              <option value="PNS / PPPK">PNS / PPPK</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span class="text-xs text-slate-500">
+          Status wajah awal: <b>Wajah Belum Didaftarkan</b> (dapat direkam setelah seluruh biodata nakes terinput).
+        </span>
+        <button onclick="saveNakesBiodataOnly()" class="bg-blue-900 hover:bg-blue-800 text-white font-bold px-5 py-2.5 rounded-xl text-sm shadow">
+          Simpan Data Nakes ke Daftar
+        </button>
+      </div>
+    </section>
+
+    <!-- Panel Perekaman Wajah Khusus Nakes (Hanya Muncul Saat Tombol "Daftar Wajah" Ditekan) -->
+    <section id="faceEnrollPanel" class="hidden bg-white rounded-2xl border-2 border-teal-700 p-4 space-y-4 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-teal-800">Perekaman Wajah Nakes</span>
+          <h3 id="enrollTargetTitle" class="font-bold text-base text-slate-900">-</h3>
+          <p id="enrollTargetSub" class="text-xs text-slate-500">-</p>
+        </div>
+        <button onclick="closeEnrollPanel()" class="bg-red-100 hover:bg-red-200 text-red-800 font-bold text-xs px-3.5 py-2 rounded-xl">
+          Tutup Kamera & Panel
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center">
+          <video id="enrollVideo" autoplay muted playsinline class="w-full h-full object-cover"></video>
+        </div>
+
+        <div class="space-y-3">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
+            <p class="font-bold text-slate-900">Panduan Pengambilan Sampel (2–3 Sudut):</p>
+            <p>1. Hadap depan normal dengan pencahayaan cukup.</p>
+            <p>2. Agak menoleh ke kiri (~10–15°).</p>
+            <p>3. Agak menoleh ke kanan (~10–15°).</p>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button onclick="captureTargetFaceSample()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold px-4 py-2.5 rounded-xl">
+              Ambil Sampel Wajah (<span id="targetSampleCount">0</span>/3)
+            </button>
+            <button onclick="resetTargetFaceSamples()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold px-3.5 py-2.5 rounded-xl">
+              Ulangi Sampel
+            </button>
+          </div>
+
+          <p id="targetSampleStatus" class="text-xs font-semibold text-slate-600">
+            Minimal 2 sampel wajah diperlukan untuk menyimpan.
+          </p>
+
+          <button onclick="saveTargetFaceDescriptors()" class="w-full bg-teal-800 hover:bg-teal-900 text-white font-bold py-2.5 rounded-xl text-sm shadow">
+            Simpan Wajah Nakes Ini
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Daftar Nakes PKM & Status Pendaftaran Wajah -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+        <div>
+          <h2 class="font-bold text-base">3. Daftar Nakes PKM & Status Wajah</h2>
+          <p class="text-xs text-slate-500">Menampilkan seluruh nakes terdaftar beserta keterangan status wajah dan tombol <b>Daftar Wajah</b>.</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span id="summaryWajahBadge" class="px-3 py-1 rounded-full font-bold bg-slate-100 text-slate-800 border">Total: 0</span>
+          <button onclick="renderNakesTable()" class="text-blue-900 font-bold hover:underline">Refresh</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 border-b text-slate-700">
+              <th class="p-2.5">ID / Username</th>
+              <th class="p-2.5">No. NRP/KWT</th>
+              <th class="p-2.5">Nama Nakes</th>
+              <th class="p-2.5">Unit / Ruang PKM</th>
+              <th class="p-2.5">No. WA</th>
+              <th class="p-2.5">Keterangan Wajah</th>
+              <th class="p-2.5">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="nakesRows" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let db, cfg, aiReady = false;
+    let pegawaiList = [];
+    let enrollCamStream = null;
+    let targetPegawai = null;
+    let targetSamples = [];
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      registerAppServiceWorker();
+      db = getDb();
+      cfg = await getGlobalSettings();
+      fillSettingsForm();
+      await renderNakesTable();
+      regenerateAutoIdAndUsername(true);
+      await loadFaceModels();
+    });
+
+    function toggleSection(id) {
+      document.getElementById(id).classList.toggle("hidden");
+    }
+
+    function fillSettingsForm() {
+      document.getElementById("setNamaLokasiInduk").value = cfg.namaLokasiInduk || "Induk UPTD Puskesmas Sampanahan";
+      document.getElementById("setMasuk").value = cfg.batasJamMasuk;
+      document.getElementById("setPulang").value = cfg.batasJamPulang;
+      document.getElementById("setRadius").value = cfg.radiusMeter;
+      document.getElementById("setLat").value = cfg.latPusat;
+      document.getElementById("setLng").value = cfg.lngPusat;
+      document.getElementById("setThreshold").value = cfg.faceThreshold;
+      document.getElementById("setPin").value = cfg.adminPin;
+      document.getElementById("setGasStatus").value =
+        typeof isGasUrlConfigured === "function" && isGasUrlConfigured()
+          ? "Terhubung ke GAS Web App (Token Aman)"
+          : "URL GAS belum diisi di gas-client.js";
+    }
+
+    function checkPin() {
+      const val = document.getElementById("adminPinInput").value.trim();
+      if (val !== String(cfg.adminPin)) {
+        showAdminAlert("PIN Admin tidak sesuai! Masukkan PIN Admin terlebih dahulu.", "error");
+        return false;
+      }
+      return true;
+    }
+
+    function unlockAdminBanner() {
+      if (checkPin()) showAdminAlert("PIN Admin terverifikasi.", "success");
+    }
+
+    function useCurrentGPS() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById("setLat").value = pos.coords.latitude.toFixed(6);
+          document.getElementById("setLng").value = pos.coords.longitude.toFixed(6);
+          showAdminAlert("Koordinat GPS induk Puskesmas berhasil diisikan.", "info");
+        },
+        (e) => showAdminAlert("Gagal mengambil GPS: " + e.message, "error"),
+        { enableHighAccuracy: true }
+      );
+    }
+
+    async function saveGlobalSettings() {
+      if (!checkPin()) return;
+      const nextCfg = {
+        namaLokasiInduk: document.getElementById("setNamaLokasiInduk").value.trim() || "Induk UPTD Puskesmas Sampanahan",
+        batasJamMasuk: document.getElementById("setMasuk").value || "07:30",
+        batasJamPulang: document.getElementById("setPulang").value || "15:00",
+        radiusMeter: Number(document.getElementById("setRadius").value) || 100,
+        latPusat: Number(document.getElementById("setLat").value),
+        lngPusat: Number(document.getElementById("setLng").value),
+        faceThreshold: Number(document.getElementById("setThreshold").value) || 0.48,
+        adminPin: document.getElementById("setPin").value.trim() || "1234"
+      };
+      cfg = nextCfg;
+      localStorage.setItem("blud_global_settings", JSON.stringify(cfg));
+      try {
+        await db.collection("pengaturan").doc("global").set(nextCfg, { merge: true });
+        showAdminAlert("Pengaturan induk Puskesmas berhasil disimpan ke Firestore.", "success");
+      } catch (_) {
+        showAdminAlert("Tersimpan lokal & akan tersinkron ke Firestore.", "warn");
+      }
+    }
+
+    // ==================== GENERATOR OTOMATIS ID & USERNAME ====================
+    function stripTitlesToSlug(fullName) {
+      const cleaned = String(fullName || "")
+        .replace(/\b(ns|dr|drg|s\.kep|s\.keb|a\.md\.keb|am\.keb|s\.farm|apt|s\.tr\.keb|m\.kes|skm)\b\.?/gi, " ")
+        .replace(/[^a-zA-Z\s]/g, " ")
+        .trim()
+        .toLowerCase();
+      const parts = cleaned.split(/\s+/).filter(Boolean);
+      if (!parts.length) return "nakes";
+      return parts.slice(0, 2).join(".");
+    }
+
+    function buildNextIdAndUsername(namaVal, nrpVal) {
+      const usedIds = new Set(pegawaiList.map((p) => String(p.id || "").toUpperCase()));
+      const usedUsers = new Set(pegawaiList.map((p) => String(p.username || "").toLowerCase()));
+
+      let nextNum = pegawaiList.length + 1;
+      let candidateId = `PKM-${String(nextNum).padStart(3, "0")}`;
+      while (usedIds.has(candidateId)) {
+        nextNum++;
+        candidateId = `PKM-${String(nextNum).padStart(3, "0")}`;
+      }
+
+      const baseSlug = stripTitlesToSlug(namaVal) || (String(nrpVal || "").toLowerCase().replace(/[^a-z0-9]/g, "") || "nakes");
+      let candidateUser = baseSlug;
+      let suffix = 1;
+      while (usedUsers.has(candidateUser)) {
+        candidateUser = `${baseSlug}${String(suffix).padStart(2, "0")}`;
+        suffix++;
+      }
+
+      return { id: candidateId, username: candidateUser };
+    }
+
+    function regenerateAutoIdAndUsername(forceResetFlags = false) {
+      const idEl = document.getElementById("pId");
+      const userEl = document.getElementById("pUsername");
+      if (forceResetFlags) {
+        idEl.dataset.manual = "0";
+        userEl.dataset.manual = "0";
+      }
+      const namaVal = document.getElementById("pNama").value.trim();
+      const nrpVal = document.getElementById("pNrpKwt").value.trim();
+      const gen = buildNextIdAndUsername(namaVal, nrpVal);
+
+      if (idEl.dataset.manual !== "1") idEl.value = gen.id;
+      if (userEl.dataset.manual !== "1") userEl.value = gen.username;
+    }
+
+    function onBiodataInputChange() {
+      regenerateAutoIdAndUsername(false);
+    }
+
+    // ==================== SIMPAN BIODATA NAKES (BELUM PERLU KAMERA) ====================
+    async function saveNakesBiodataOnly() {
+      if (!checkPin()) return;
+
+      regenerateAutoIdAndUsername(false);
+      const id = document.getElementById("pId").value.trim().toUpperCase();
+      const username = document.getElementById("pUsername").value.trim().toLowerCase();
+      const nrpKwt = document.getElementById("pNrpKwt").value.trim().toUpperCase();
+      const sandi = document.getElementById("pSandi").value;
+      const noWa = normalizeWaNumber(document.getElementById("pNoWa").value.trim());
+      const nama = document.getElementById("pNama").value.trim();
+      const jabatan = document.getElementById("pJabatan").value.trim();
+      const unit = document.getElementById("pUnit").value.trim();
+      const statusKepegawaian = document.getElementById("pStatus").value;
+
+      if (!nama || !nrpKwt || !unit || !id || !username || !sandi || !noWa) {
+        showAdminAlert("Lengkapi Nama, No. NRP/KWT, Unit/Ruang PKM, Sandi, dan No. WhatsApp.", "error");
+        return;
+      }
+
+      const existing = pegawaiList.find((p) => String(p.id).toUpperCase() === id);
+      const preservedDescriptors = existing && Array.isArray(existing.descriptors) ? existing.descriptors : [];
+
+      const payload = {
+        id,
+        username,
+        nrpKwt,
+        sandi,
+        noWa,
+        nama,
+        jabatan: jabatan || "Tenaga Kesehatan",
+        unit,
+        statusKepegawaian,
+        descriptors: preservedDescriptors,
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        await db.collection("pegawai").doc(id).set(payload, { merge: true });
+        upsertLocalPegawai(payload);
+        const faceNote = preservedDescriptors.length >= 2
+          ? `Wajah sudah terdaftar (${preservedDescriptors.length} sudut).`
+          : "Keterangan: Wajah belum didaftarkan.";
+        showAdminAlert(`Nakes ${nama} (${id} / @${username}) tersimpan. ${faceNote}`, "success");
+
+        document.getElementById("pNama").value = "";
+        document.getElementById("pNrpKwt").value = "";
+        document.getElementById("pSandi").value = "";
+        document.getElementById("pNoWa").value = "";
+        document.getElementById("pJabatan").value = "";
+        document.getElementById("pId").dataset.manual = "0";
+        document.getElementById("pUsername").dataset.manual = "0";
+
+        await renderNakesTable();
+        regenerateAutoIdAndUsername(true);
+      } catch (e) {
+        showAdminAlert("Gagal menyimpan data nakes: " + e.message, "error");
+      }
+    }
+
+    function upsertLocalPegawai(item) {
+      const idx = pegawaiList.findIndex((x) => String(x.id).toUpperCase() === String(item.id).toUpperCase());
+      if (idx >= 0) pegawaiList[idx] = item;
+      else pegawaiList.push(item);
+      localStorage.setItem("blud_pegawai_list", JSON.stringify(pegawaiList));
+    }
+
+    // ==================== TABEL NAKES & TOMBOL DAFTAR WAJAH ====================
+    async function renderNakesTable() {
+      const tbody = document.getElementById("nakesRows");
+      try {
+        const snap = await db.collection("pegawai").get();
+        pegawaiList = snap.docs.map((d) => d.data()).sort((a, b) => (a.id || "").localeCompare(b.id || ""));
+        localStorage.setItem("blud_pegawai_list", JSON.stringify(pegawaiList));
+      } catch (_) {
+        const c = localStorage.getItem("blud_pegawai_list");
+        if (c) pegawaiList = JSON.parse(c);
+      }
+
+      const total = pegawaiList.length;
+      const enrolledCount = pegawaiList.filter((p) => Array.isArray(p.descriptors) && p.descriptors.length >= 2).length;
+      document.getElementById("summaryWajahBadge").textContent =
+        `Total Nakes: ${total} | Wajah Terdaftar: ${enrolledCount} | Belum: ${Math.max(0, total - enrolledCount)}`;
+
+      if (!pegawaiList.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada nakes yang didaftarkan.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pegawaiList.map((p) => {
+        const count = Array.isArray(p.descriptors) ? p.descriptors.length : 0;
+        const faceBadge = count >= 2
+          ? `<span class="inline-block px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800">Wajah Terdaftar (${count} sudut)</span>`
+          : `<span class="inline-block px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-900">Wajah Belum Didaftarkan</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2.5">
+              <div class="font-mono font-bold text-slate-900">${escapeHtml(p.id)}</div>
+              <div class="font-mono text-blue-900">@${escapeHtml(p.username || "-")}</div>
+            </td>
+            <td class="p-2.5 font-mono">${escapeHtml(p.nrpKwt || "-")}</td>
+            <td class="p-2.5">
+              <div class="font-bold text-slate-900">${escapeHtml(p.nama)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(p.statusKepegawaian || "-")}</div>
+            </td>
+            <td class="p-2.5">
+              <div class="font-semibold text-slate-800">${escapeHtml(p.unit || "-")}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(p.jabatan || "-")}</div>
+            </td>
+            <td class="p-2.5 font-mono">${escapeHtml(p.noWa || "-")}</td>
+            <td class="p-2.5">${faceBadge}</td>
+            <td class="p-2.5 whitespace-nowrap space-x-1.5">
+              <button onclick="openEnrollForPegawai('${escapeHtml(p.id)}')"
+                class="bg-teal-800 hover:bg-teal-900 text-white font-bold px-3 py-1.5 rounded-lg">
+                ${count >= 2 ? "Ulangi Wajah" : "Daftar Wajah"}
+              </button>
+              <button onclick="removeNakes('${escapeHtml(p.id)}')"
+                class="text-red-600 hover:underline font-semibold px-1.5">
+                Hapus
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // ==================== PENDAFTARAN WAJAH ON-DEMAND ====================
+    async function loadFaceModels() {
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri("./weights"),
+          faceapi.nets.faceLandmark68TinyNet.loadFromUri("./weights"),
+          faceapi.nets.faceRecognitionNet.loadFromUri("./weights")
+        ]);
+        aiReady = true;
+      } catch (_) {
+        showAdminAlert("Model AI gagal dimuat dari ./weights.", "error");
+      }
+    }
+
+    async function openEnrollForPegawai(pegawaiId) {
+      if (!checkPin()) return;
+      if (!aiReady) {
+        showAdminAlert("Model wajah belum siap. Cek folder ./weights.", "error");
+        return;
+      }
+      const found = pegawaiList.find((p) => String(p.id) === String(pegawaiId));
+      if (!found) {
+        showAdminAlert("Data nakes tidak ditemukan.", "error");
+        return;
+      }
+
+      targetPegawai = found;
+      targetSamples = [];
+      document.getElementById("targetSampleCount").textContent = "0";
+      document.getElementById("targetSampleStatus").textContent = "Minimal 2 sampel wajah diperlukan untuk menyimpan.";
+      document.getElementById("enrollTargetTitle").textContent = `${found.nama} (${found.id})`;
+      document.getElementById("enrollTargetSub").textContent =
+        `NRP/KWT: ${found.nrpKwt || "-"} • Unit PKM: ${found.unit || "-"} • Username: @${found.username || "-"}`;
+
+      document.getElementById("faceEnrollPanel").classList.remove("hidden");
+      document.getElementById("faceEnrollPanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      if (enrollCamStream) {
+        enrollCamStream.getTracks().forEach((t) => t.stop());
+        enrollCamStream = null;
+      }
+
+      try {
+        enrollCamStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        document.getElementById("enrollVideo").srcObject = enrollCamStream;
+      } catch (e) {
+        closeEnrollPanel();
+        showAdminAlert("Kamera gagal dibuka: " + e.message, "error");
+      }
+    }
+
+    function closeEnrollPanel() {
+      if (enrollCamStream) {
+        enrollCamStream.getTracks().forEach((t) => t.stop());
+        enrollCamStream = null;
+      }
+      const vid = document.getElementById("enrollVideo");
+      if (vid) vid.srcObject = null;
+      targetPegawai = null;
+      targetSamples = [];
+      document.getElementById("faceEnrollPanel").classList.add("hidden");
+    }
+
+    function resetTargetFaceSamples() {
+      targetSamples = [];
+      document.getElementById("targetSampleCount").textContent = "0";
+      document.getElementById("targetSampleStatus").textContent = "Sampel direset. Ambil minimal 2 sampel wajah.";
+    }
+
+    async function captureTargetFaceSample() {
+      const vid = document.getElementById("enrollVideo");
+      if (!targetPegawai || !vid || !vid.srcObject) {
+        showAdminAlert("Kamera belum aktif.", "error");
+        return;
+      }
+      if (targetSamples.length >= 3) {
+        showAdminAlert("Maksimal 3 sampel sudut wajah per nakes.", "warn");
+        return;
+      }
+
+      const det = await faceapi
+        .detectSingleFace(vid, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
+        .withFaceLandmarks(true)
+        .withFaceDescriptor();
+
+      if (!det) {
+        showAdminAlert("Wajah belum terdeteksi jelas. Arahkan wajah ke kamera dengan cahaya cukup.", "error");
+        return;
+      }
+
+      targetSamples.push(Array.from(det.descriptor));
+      document.getElementById("targetSampleCount").textContent = String(targetSamples.length);
+      document.getElementById("targetSampleStatus").textContent =
+        `Sampel ke-${targetSamples.length} berhasil diambil (${targetSamples.length >= 2 ? "siap disimpan" : "ambil minimal 1 lagi"}).`;
+    }
+
+    async function saveTargetFaceDescriptors() {
+      if (!checkPin()) return;
+      if (!targetPegawai) {
+        showAdminAlert("Pilih nakes terlebih dahulu.", "error");
+        return;
+      }
+      if (targetSamples.length < 2) {
+        showAdminAlert("Ambil minimal 2 sampel sudut wajah sebelum menyimpan.", "error");
+        return;
+      }
+
+      try {
+        const updated = {
+          ...targetPegawai,
+          descriptors: targetSamples,
+          updatedAt: new Date().toISOString()
+        };
+        await db.collection("pegawai").doc(targetPegawai.id).set({
+          descriptors: targetSamples,
+          updatedAt: updated.updatedAt
+        }, { merge: true });
+
+        upsertLocalPegawai(updated);
+        const savedName = targetPegawai.nama;
+        const savedCount = targetSamples.length;
+        closeEnrollPanel();
+        await renderNakesTable();
+        showAdminAlert(`Wajah ${savedName} berhasil didaftarkan (${savedCount} sudut).`, "success");
+      } catch (e) {
+        showAdminAlert("Gagal menyimpan descriptor wajah: " + e.message, "error");
+      }
+    }
+
+    async function removeNakes(id) {
+      if (!checkPin()) return;
+      if (!confirm(`Hapus data nakes ${id}?`)) return;
+      try {
+        await db.collection("pegawai").doc(id).delete();
+        pegawaiList = pegawaiList.filter((p) => String(p.id) !== String(id));
+        localStorage.setItem("blud_pegawai_list", JSON.stringify(pegawaiList));
+        if (targetPegawai && String(targetPegawai.id) === String(id)) {
+          closeEnrollPanel();
+        }
+        showAdminAlert(`Nakes ${id} dihapus.`, "success");
+        await renderNakesTable();
+      } catch (e) {
+        showAdminAlert("Gagal menghapus: " + e.message, "error");
+      }
+    }
+
+    function showAdminAlert(msg, type = "info") {
+      const el = document.getElementById("adminAlert");
+      const map = {
+        success: "bg-emerald-50 text-emerald-900 border-emerald-300",
+        error: "bg-red-50 text-red-900 border-red-300",
+        warn: "bg-amber-50 text-amber-900 border-amber-300",
+        info: "bg-sky-50 text-sky-900 border-sky-300"
+      };
+      el.className = `p-3.5 rounded-2xl text-sm font-semibold border shadow-sm ${map[type] || map.info}`;
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
