@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>E-Absensi Nakes BLUD — UPTD Puskesmas Sampanahan</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script defer src="./gas-client.js"></script>
+  <script defer src="./firebase-config.js"></script>
+  <style>
+    video, canvas.overlay { transform: scaleX(-1); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-14">
+
+  <!-- Header Bergaya Aplikasi ASN -->
+  <header class="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 text-white shadow-md sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-400 text-blue-950 font-black flex items-center justify-center text-sm shadow">
+          PKM
+        </div>
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">UPTD Puskesmas Sampanahan</p>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">E-Absensi ASN / Nakes BLUD</h1>
+          <p id="liveClockLabel" class="text-xs text-blue-100">Memuat waktu...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs">
+        <span id="netBadge" class="px-2.5 py-1 rounded-full font-bold bg-amber-400 text-slate-950">Cek Sinyal</span>
+        <a href="./izin-rekap.html" class="px-3 py-1.5 rounded-lg bg-blue-800/90 hover:bg-blue-700 border border-blue-600 font-semibold">
+          Rekap Unit
+        </a>
+        <a href="./admin.html" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-blue-950 font-bold">
+          Admin
+        </a>
+      </div>
+    </div>
+
+    <!-- Navigasi Utama Aplikasi (muncul saat login) -->
+    <nav id="mainSubNav" class="hidden bg-blue-950/90 border-t border-blue-800">
+      <div class="max-w-5xl mx-auto px-4 flex gap-2 text-xs font-bold">
+        <button id="navBeranda" onclick="switchSubView('beranda')" class="py-2.5 px-3 border-b-2 border-amber-400 text-white">
+          Beranda / Absen
+        </button>
+        <button id="navProfilRekap" onclick="switchSubView('profil-rekap')" class="py-2.5 px-3 border-b-2 border-transparent text-blue-200 hover:text-white">
+          Profil & Rekap Sendiri
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-4 space-y-4">
+    <div id="appAlert" class="hidden p-3.5 rounded-2xl text-sm font-semibold border shadow-sm"></div>
+
+    <!-- ==================== LAYAR LOGIN USERNAME & SANDI + LUPA SANDI VIA GAS/FONNTE ==================== -->
+    <section id="loginScreen" class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 mt-4">
+      <div class="border-b border-slate-100 pb-3">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-blue-900">Autentikasi Akun Nakes BLUD</span>
+        <h2 class="text-lg font-extrabold text-slate-900 mt-0.5">Masuk Aplikasi Absensi</h2>
+        <p class="text-xs text-slate-500 mt-1">
+          Login menggunakan <b>Username</b> dan <b>Sandi</b>. Kamera baru menyala saat tombol <b>Scan Absen</b> ditekan.
+        </p>
+      </div>
+
+      <!-- Form Login -->
+      <div id="loginFormBox" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Username</label>
+          <input id="loginUsername" type="text" autocomplete="username" placeholder="Masukkan username nakes"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Sandi</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Masukkan sandi"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm" />
+        </div>
+        <button onclick="loginWithUsernamePassword()" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-xl text-sm shadow">
+          Masuk ke Aplikasi
+        </button>
+        <div class="text-right">
+          <button type="button" onclick="toggleForgotPasswordMode(true)" class="text-xs font-bold text-blue-900 hover:underline">
+            Lupa Sandi? Kirim via WhatsApp
+          </button>
+        </div>
+      </div>
+
+      <!-- Form Lupa Sandi via GAS -> Fonnte WA -->
+      <div id="forgotPasswordBox" class="hidden space-y-3 bg-blue-50/60 border border-blue-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-blue-950">Pemulihan Sandi via WhatsApp</h3>
+          <button type="button" onclick="toggleForgotPasswordMode(false)" class="text-xs font-bold text-slate-600 hover:underline">
+            Kembali Login
+          </button>
+        </div>
+        <p class="text-xs text-slate-600">
+          Masukkan <b>Username</b> yang Anda ingat dan <b>Nomor WhatsApp</b> terdaftar. Pengiriman diproses aman melalui Google Apps Script & Fonnte.
+        </p>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Username</label>
+          <input id="fpUsername" type="text" placeholder="Username Anda"
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nomor WhatsApp Terdaftar</label>
+          <input id="fpWaNumber" type="tel" placeholder="Contoh: 081234567890"
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white" />
+        </div>
+        <button id="btnSendRecoveryWa" type="button" onclick="recoverPasswordViaGas()"
+          class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-xs shadow">
+          Kirim Sandi ke WhatsApp
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 1: BERANDA / ABSEN ==================== -->
+    <section id="viewBeranda" class="hidden space-y-4">
+
+      <!-- Kartu Profil & Status Kehadiran Hari Ini -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-blue-900">Pegawai Aktif</p>
+            <h2 id="heroNama" class="text-lg font-extrabold text-slate-900">-</h2>
+            <p id="heroDetail" class="text-xs text-slate-600">-</p>
+            <p id="heroLeaveBadge" class="text-xs font-bold text-indigo-800 mt-1">-</p>
+          </div>
+          <div class="text-right">
+            <span id="heroStatusPill" class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700">
+              Belum Absen
+            </span>
+            <p id="heroNextMode" class="text-xs font-bold text-blue-900 mt-1.5">Berikutnya: -</p>
+          </div>
+        </div>
+
+        <!-- Ringkasan Jam Masuk & Pulang Hari Ini -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-slate-500 uppercase">Jam Masuk Hari Ini</p>
+            <p id="heroJamMasuk" class="text-xl font-black font-mono text-emerald-700 mt-0.5">--:--:--</p>
+            <p id="heroBatasMasuk" class="text-[11px] text-slate-400">Batas 07:30</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-slate-500 uppercase">Jam Pulang Hari Ini</p>
+            <p id="heroJamPulang" class="text-xl font-black font-mono text-blue-800 mt-0.5">--:--:--</p>
+            <p id="heroBatasPulang" class="text-[11px] text-slate-400">Batas 15:00</p>
+          </div>
+        </div>
+
+        <!-- Jenis Tugas (Induk PKM vs Dinas Luar) & Tombol "Scan Absen" -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-1">
+          <div class="md:col-span-4">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Lokasi / Jenis Tugas</label>
+            <select id="absenLokasiJenis" onchange="toggleKeteranganDL()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white">
+              <option value="Lokasi Utama">Induk Puskesmas (Radius GPS)</option>
+              <option value="Dinas Luar">Dinas Luar / Rujukan / Posyandu</option>
+            </select>
+          </div>
+          <div id="kolomKetDL" class="hidden md:col-span-4">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan Dinas Luar <span class="text-red-600">*</span></label>
+            <input id="inputKetDL" type="text" placeholder="Contoh: Rujukan / Posyandu / Pustu"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+          </div>
+          <div class="md:col-span-4 flex gap-2">
+            <button onclick="updateGPS()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs px-3 py-2.5 rounded-xl">
+              Cek GPS
+            </button>
+            <button id="btnScanAbsen" onclick="openScanModal()" class="flex-1 bg-blue-900 hover:bg-blue-800 text-white font-extrabold text-sm py-2.5 px-4 rounded-xl shadow">
+              Scan Absen
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-2">
+          <span id="gpsInfoLine" class="font-mono text-slate-700">GPS: Memuat lokasi induk PKM...</span>
+          <span id="cooldownInfoLine" class="font-bold text-blue-900">Siap Scan</span>
+        </div>
+
+        <!-- Tombol Update Jam Pulang Khusus bila Masuk & Pulang sudah lengkap -->
+        <div id="updatePulangPrompt" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-amber-950 font-medium">
+            Absen Masuk & Pulang hari ini sudah lengkap. Perlu memperbarui jam pulang?
+          </span>
+          <button onclick="enablePulangOverrideAndScan()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3.5 py-2 rounded-xl">
+            Update Jam Pulang & Scan
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Kamera Scan (Hanya Muncul Saat Tombol "Scan Absen" Ditekan) -->
+      <div id="cameraScanPanel" class="hidden bg-white rounded-2xl border-2 border-blue-900 p-4 shadow-lg space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+          <div>
+            <h3 class="font-bold text-sm text-blue-950">Pemindai Wajah & Kedipan Mata</h3>
+            <p id="scanModeCaption" class="text-xs text-slate-500">Berkedip 1x saat wajah terlihat untuk memproses otomatis.</p>
+          </div>
+          <button onclick="closeScanModal()" class="bg-red-100 hover:bg-red-200 text-red-800 font-bold text-xs px-3 py-1.5 rounded-xl">
+            Tutup Kamera
+          </button>
+        </div>
+
+        <div class="relative w-full max-w-md mx-auto aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center">
+          <video id="scanCamVideo" autoplay muted playsinline class="w-full h-full object-cover"></video>
+          <canvas id="scanCamCanvas" class="overlay absolute inset-0 w-full h-full pointer-events-none"></canvas>
+        </div>
+
+        <div class="max-w-md mx-auto grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-slate-50 border rounded-xl p-2.5">
+            <span class="text-slate-500 block text-[11px]">Kecocokan Wajah</span>
+            <span id="scanMatchState" class="font-bold text-slate-700">Mencari wajah...</span>
+          </div>
+          <div class="bg-slate-50 border rounded-xl p-2.5">
+            <span class="text-slate-500 block text-[11px]">Liveness Kedipan</span>
+            <span id="scanBlinkState" class="font-bold text-amber-600">Menunggu kedip</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log Kehadiran Hari Ini -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">Log Kehadiran Hari Ini (<span id="logHariIniTgl"></span>)</h3>
+            <p class="text-xs text-slate-500">Daftar kehadiran tercatat pada tanggal berjalan.</p>
+          </div>
+          <button onclick="loadTodayAttendance()" class="text-xs font-bold text-blue-900 hover:underline">Refresh</button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-blue-950 text-white">
+                <th class="p-2.5 rounded-tl-lg">Nama Nakes</th>
+                <th class="p-2.5">Unit / Tempat PKM</th>
+                <th class="p-2.5">Masuk</th>
+                <th class="p-2.5">Pulang</th>
+                <th class="p-2.5">Status</th>
+                <th class="p-2.5 rounded-tr-lg">Lokasi / Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="todayAttendanceBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: PROFIL & REKAP SENDIRI ==================== -->
+    <section id="viewProfilRekap" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-blue-900">Profil Pegawai & Akun</span>
+          <h2 id="profNama" class="text-lg font-extrabold text-slate-900">-</h2>
+          <p id="profMeta" class="text-xs text-slate-600 mt-0.5">-</p>
+        </div>
+        <button onclick="logoutAndSwitchAccount()" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-sm">
+          Keluar Aplikasi / Ganti Akun
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">Rekap Kehadiran Pribadi</h3>
+            <p class="text-xs text-slate-500">Menampilkan riwayat absen masuk/pulang serta Izin, Cuti, atau DL milik akun Anda.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="myRekapMode" onchange="loadMyPersonalRekap()" class="border rounded-xl px-3 py-1.5 text-xs font-semibold bg-white">
+              <option value="bulanan">Bulanan</option>
+              <option value="harian">Harian</option>
+            </select>
+            <input id="myRekapMonth" type="month" onchange="loadMyPersonalRekap()" class="border rounded-xl px-3 py-1.5 text-xs" />
+            <input id="myRekapDate" type="date" onchange="loadMyPersonalRekap()" class="hidden border rounded-xl px-3 py-1.5 text-xs" />
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="p-2.5 rounded-tl-lg">Tanggal</th>
+                <th class="p-2.5">Jam Masuk</th>
+                <th class="p-2.5">Jam Pulang</th>
+                <th class="p-2.5">Status</th>
+                <th class="p-2.5 rounded-tr-lg">Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="myPersonalRekapBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const SESSION_STORAGE_KEY = "blud_active_session";
+    const COOLDOWN_DURATION_MS = 7000;
+
+    let db, cfg, faceModelsLoaded = false;
+    let activeSession = null;
+    let pegawaiCache = [];
+    let todayLeaves = [];
+    let todayAttendance = new Map();
+    let currentGps = null;
+
+    let cameraStream = null;
+    let scanTimer = null;
+    let blinkVerified = false;
+    let closedFrameCount = 0;
+    let wasEyeClosed = false;
+    let currentFaceDist = null;
+    let isFaceMatchedToSession = false;
+    let cooldownUntil = 0;
+    let isSavingAuto = false;
+    let overridePulangArmed = false;
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      registerAppServiceWorker();
+      db = getDb();
+      cfg = await getGlobalSettings();
+      applyBoundaryTimes();
+      updateNetworkBadge();
+
+      window.addEventListener("online", () => {
+        updateNetworkBadge();
+        syncClockOffset();
+        loadPegawaiCache();
+        loadTodayAttendance();
+      });
+      window.addEventListener("offline", updateNetworkBadge);
+
+      const today = formatDateYYYYMMDD();
+      document.getElementById("logHariIniTgl").textContent = today;
+      document.getElementById("myRekapDate").value = today;
+      document.getElementById("myRekapMonth").value = today.slice(0, 7);
+
+      setInterval(updateClockAndCooldownUI, 500);
+      await syncClockOffset();
+      await loadFaceApiWeights();
+      await loadPegawaiCache();
+
+      const savedSessionRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (savedSessionRaw) {
+        try {
+          const parsed = JSON.parse(savedSessionRaw);
+          const fresh = pegawaiCache.find((p) => String(p.id).toLowerCase() === String(parsed.id || "").toLowerCase());
+          if (fresh) {
+            activateSession(fresh, false);
+          } else {
+            activateSession(parsed, false);
+          }
+        } catch (_) {
+          showLoginScreen();
+        }
+      } else {
+        showLoginScreen();
+      }
+    });
+
+    function updateNetworkBadge() {
+      const el = document.getElementById("netBadge");
+      if (navigator.onLine) {
+        el.textContent = "Online";
+        el.className = "px-2.5 py-1 rounded-full font-bold bg-emerald-400 text-slate-950";
+      } else {
+        el.textContent = "Offline";
+        el.className = "px-2.5 py-1 rounded-full font-bold bg-amber-400 text-slate-950";
+      }
+    }
+
+    function applyBoundaryTimes() {
+      document.getElementById("heroBatasMasuk").textContent = `Batas ${cfg.batasJamMasuk}`;
+      document.getElementById("heroBatasPulang").textContent = `Batas ${cfg.batasJamPulang}`;
+    }
+
+    function updateClockAndCooldownUI() {
+      const now = getCorrectedNow();
+      document.getElementById("liveClockLabel").textContent =
+        `${formatDateYYYYMMDD(now)} • ${formatTimeHHMMSS(now)}`;
+
+      const rem = cooldownUntil - Date.now();
+      const cdLine = document.getElementById("cooldownInfoLine");
+      if (rem > 0) {
+        cdLine.textContent = `Jeda Anti-Ganda: ${Math.ceil(rem / 1000)} detik`;
+        cdLine.className = "font-bold text-amber-700";
+      } else {
+        cdLine.textContent = "Siap Scan Otomatis";
+        cdLine.className = "font-bold text-blue-900";
+      }
+    }
+
+    async function loadFaceApiWeights() {
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri("./weights"),
+          faceapi.nets.faceLandmark68TinyNet.loadFromUri("./weights"),
+          faceapi.nets.faceRecognitionNet.loadFromUri("./weights")
+        ]);
+        faceModelsLoaded = true;
+      } catch (_) {
+        showAlert("Gagal memuat model wajah dari ./weights.", "error");
+      }
+    }
+
+    async function loadPegawaiCache() {
+      try {
+        const snap = await db.collection("pegawai").get();
+        pegawaiCache = snap.docs.map((d) => d.data());
+        localStorage.setItem("blud_pegawai_list", JSON.stringify(pegawaiCache));
+      } catch (_) {
+        const raw = localStorage.getItem("blud_pegawai_list");
+        if (raw) pegawaiCache = JSON.parse(raw);
+      }
+    }
+
+    // ==================== LOGIN USERNAME & SANDI + LUPA SANDI VIA GAS ====================
+    function toggleForgotPasswordMode(showForgot) {
+      document.getElementById("loginFormBox").classList.toggle("hidden", showForgot);
+      document.getElementById("forgotPasswordBox").classList.toggle("hidden", !showForgot);
+      if (showForgot) {
+        const curUser = document.getElementById("loginUsername").value.trim();
+        if (curUser) document.getElementById("fpUsername").value = curUser;
+      }
+    }
+
+    async function loginWithUsernamePassword() {
+      const uname = document.getElementById("loginUsername").value.trim().toLowerCase();
+      const pass = document.getElementById("loginPassword").value;
+
+      if (!uname || !pass) {
+        showAlert("Username dan Sandi wajib diisi.", "error");
+        return;
+      }
+
+      if (!pegawaiCache.length) {
+        await loadPegawaiCache();
+      }
+
+      const found = pegawaiCache.find((p) => {
+        const pUser = String(p.username || "").trim().toLowerCase();
+        const pPass = String(p.sandi || "");
+        return pUser === uname && pPass === pass;
+      });
+
+      if (!found) {
+        showAlert("Username atau Sandi tidak cocok dengan data master nakes.", "error");
+        return;
+      }
+
+      document.getElementById("loginPassword").value = "";
+      activateSession(found, true);
+    }
+
+    async function recoverPasswordViaGas() {
+      const uname = document.getElementById("fpUsername").value.trim().toLowerCase();
+      const waRaw = document.getElementById("fpWaNumber").value.trim();
+
+      if (!uname || !waRaw) {
+        showAlert("Masukkan Username dan Nomor WhatsApp terdaftar.", "error");
+        return;
+      }
+
+      if (!pegawaiCache.length) {
+        await loadPegawaiCache();
+      }
+
+      const btn = document.getElementById("btnSendRecoveryWa");
+      btn.disabled = true;
+      btn.textContent = "Memproses...";
+
+      try {
+        const res = await requestPasswordRecoveryViaGas(uname, waRaw, pegawaiCache);
+        showAlert(res.message || "Sandi berhasil dikirim ke nomor WhatsApp terdaftar.", "success");
+        toggleForgotPasswordMode(false);
+      } catch (err) {
+        showAlert("Gagal memulihkan sandi: " + err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Kirim Sandi ke WhatsApp";
+      }
+    }
+
+    async function activateSession(pegawaiObj, showWelcome = false) {
+      activeSession = {
+        id: pegawaiObj.id,
+        nrpKwt: pegawaiObj.nrpKwt || "-",
+        username: pegawaiObj.username || "",
+        noWa: pegawaiObj.noWa || "",
+        nama: pegawaiObj.nama,
+        jabatan: pegawaiObj.jabatan || "-",
+        unit: pegawaiObj.unit || "-",
+        statusKepegawaian: pegawaiObj.statusKepegawaian || "BLUD",
+        descriptors: Array.isArray(pegawaiObj.descriptors) ? pegawaiObj.descriptors : [],
+        loginAt: new Date().toISOString()
+      };
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+        id: activeSession.id,
+        nrpKwt: activeSession.nrpKwt,
+        username: activeSession.username,
+        noWa: activeSession.noWa,
+        nama: activeSession.nama,
+        jabatan: activeSession.jabatan,
+        unit: activeSession.unit,
+        statusKepegawaian: activeSession.statusKepegawaian,
+        loginAt: activeSession.loginAt
+      }));
+
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("mainSubNav").classList.remove("hidden");
+      switchSubView("beranda");
+
+      renderProfileTexts();
+      await loadTodayLeaves();
+      await loadTodayAttendance();
+      updateGPS();
+
+      if (showWelcome) {
+        showAlert(`Selamat datang, ${activeSession.nama}. Tekan "Scan Absen" untuk membuka kamera.`, "success");
+      }
+    }
+
+    function showLoginScreen() {
+      closeScanModal();
+      activeSession = null;
+      document.getElementById("mainSubNav").classList.add("hidden");
+      document.getElementById("viewBeranda").classList.add("hidden");
+      document.getElementById("viewProfilRekap").classList.add("hidden");
+      document.getElementById("loginScreen").classList.remove("hidden");
+      document.getElementById("loginUsername").value = "";
+      document.getElementById("loginPassword").value = "";
+      toggleForgotPasswordMode(false);
+    }
+
+    function logoutAndSwitchAccount() {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      showLoginScreen();
+      showAlert("Anda telah keluar aplikasi. Silakan masuk dengan akun nakes lain.", "info");
+    }
+
+    function switchSubView(viewName) {
+      if (viewName !== "beranda") {
+        closeScanModal();
+      }
+      const isBeranda = viewName === "beranda";
+      document.getElementById("viewBeranda").classList.toggle("hidden", !isBeranda);
+      document.getElementById("viewProfilRekap").classList.toggle("hidden", isBeranda);
+
+      document.getElementById("navBeranda").className = isBeranda
+        ? "py-2.5 px-3 border-b-2 border-amber-400 text-white"
+        : "py-2.5 px-3 border-b-2 border-transparent text-blue-200 hover:text-white";
+      document.getElementById("navProfilRekap").className = !isBeranda
+        ? "py-2.5 px-3 border-b-2 border-amber-400 text-white"
+        : "py-2.5 px-3 border-b-2 border-transparent text-blue-200 hover:text-white";
+
+      if (!isBeranda && activeSession) {
+        loadMyPersonalRekap();
+      }
+    }
+
+    function renderProfileTexts() {
+      if (!activeSession) return;
+      document.getElementById("heroNama").textContent = activeSession.nama;
+      document.getElementById("heroDetail").textContent =
+        `@${activeSession.username || "-"} • ${activeSession.id} • NRP/KWT: ${activeSession.nrpKwt || "-"} • ${activeSession.unit} (${activeSession.statusKepegawaian})`;
+
+      document.getElementById("profNama").textContent = activeSession.nama;
+      document.getElementById("profMeta").textContent =
+        `Username: ${activeSession.username || "-"} | ID: ${activeSession.id} | NRP/KWT: ${activeSession.nrpKwt || "-"} | Unit: ${activeSession.unit} | Status: ${activeSession.statusKepegawaian}`;
+
+      refreshHeroAttendanceCard();
+    }
+
+    // ==================== LOGIKA OTOMATIS MASUK / PULANG ====================
+    function getSessionTodayPlan() {
+      if (!activeSession) return { action: "NONE", label: "-" };
+      const today = formatDateYYYYMMDD();
+      const rec = todayAttendance.get(`${activeSession.id}_${today}`) || null;
+      if (!rec || !rec.jamMasuk) {
+        return { action: "MASUK", label: "Berikutnya: ABSEN MASUK", rec: rec };
+      }
+      if (!rec.jamPulang || overridePulangArmed) {
+        return { action: "PULANG", label: "Berikutnya: ABSEN PULANG", rec: rec };
+      }
+      return { action: "DONE", label: "Masuk & Pulang Hari Ini Lengkap", rec: rec };
+    }
+
+    function refreshHeroAttendanceCard() {
+      if (!activeSession) return;
+      const today = formatDateYYYYMMDD();
+      const rec = todayAttendance.get(`${activeSession.id}_${today}`) || null;
+      const lv = todayLeaves.find((x) => x.pegawaiId === activeSession.id) || null;
+      const plan = getSessionTodayPlan();
+
+      document.getElementById("heroJamMasuk").textContent = rec && rec.jamMasuk ? rec.jamMasuk : "--:--:--";
+      document.getElementById("heroJamPulang").textContent = rec && rec.jamPulang ? rec.jamPulang : "--:--:--";
+      document.getElementById("heroNextMode").textContent = plan.label;
+
+      const lvEl = document.getElementById("heroLeaveBadge");
+      if (lv) {
+        lvEl.textContent = `Status Khusus Hari Ini: ${lv.jenis} (${lv.tanggalMulai} s/d ${lv.tanggalSelesai}) — ${lv.keterangan || "-"}`;
+      } else {
+        lvEl.textContent = "Tidak ada catatan Izin / Cuti / DL hari ini.";
+      }
+
+      const st = (rec && rec.statusKehadiran) || (lv ? lv.jenis : "Belum Absen");
+      const pill = document.getElementById("heroStatusPill");
+      pill.textContent = st;
+      if (st === "Hadir") {
+        pill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+      } else if (st === "Terlambat") {
+        pill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800";
+      } else if (st === "Dinas Luar" || st === "DL") {
+        pill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800";
+      } else if (st === "Izin" || st === "Cuti") {
+        pill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800";
+      } else {
+        pill.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700";
+      }
+
+      document.getElementById("updatePulangPrompt").classList.toggle("hidden", plan.action !== "DONE");
+      document.getElementById("scanModeCaption").textContent =
+        `${plan.label} — Arahkan wajah ke kamera lalu berkedip 1x.`;
+    }
+
+    function enablePulangOverrideAndScan() {
+      overridePulangArmed = true;
+      refreshHeroAttendanceCard();
+      openScanModal();
+    }
+
+    // ==================== TOMBOL SCAN BARU BUKA KAMERA ====================
+    async function openScanModal() {
+      if (!activeSession) {
+        showAlert("Silakan masuk dengan akun nakes terlebih dahulu.", "error");
+        return;
+      }
+      if (!faceModelsLoaded) {
+        showAlert("Model AI wajah belum siap. Tunggu sebentar atau cek folder ./weights.", "error");
+        return;
+      }
+      const fullFresh = pegawaiCache.find((p) => p.id === activeSession.id);
+      if (fullFresh && Array.isArray(fullFresh.descriptors)) {
+        activeSession.descriptors = fullFresh.descriptors;
+      }
+      if (!activeSession.descriptors || activeSession.descriptors.length < 2) {
+        showAlert("Wajah akun ini belum terdaftar di menu Admin. Hubungi admin untuk menekan Daftar Wajah.", "error");
+        return;
+      }
+
+      updateGPS();
+      if (!isLocationReady()) {
+        showAlert("Lokasi GPS berada di luar radius induk Puskesmas atau keterangan Dinas Luar belum diisi.", "warn");
+      }
+
+      resetCameraVerificationState();
+      document.getElementById("cameraScanPanel").classList.remove("hidden");
+
+      if (cameraStream) cameraStream.getTracks().forEach((t) => t.stop());
+      if (scanTimer) clearInterval(scanTimer);
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        const vid = document.getElementById("scanCamVideo");
+        vid.srcObject = cameraStream;
+        vid.onloadedmetadata = () => beginCameraScanLoop(vid);
+      } catch (err) {
+        closeScanModal();
+        showAlert("Kamera gagal dibuka: " + err.message, "error");
+      }
+    }
+
+    function closeScanModal() {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+        cameraStream = null;
+      }
+      const vid = document.getElementById("scanCamVideo");
+      if (vid) vid.srcObject = null;
+      document.getElementById("cameraScanPanel").classList.add("hidden");
+      resetCameraVerificationState();
+    }
+
+    function resetCameraVerificationState() {
+      blinkVerified = false;
+      closedFrameCount = 0;
+      wasEyeClosed = false;
+      currentFaceDist = null;
+      isFaceMatchedToSession = false;
+      document.getElementById("scanMatchState").textContent = "Mencari wajah...";
+      document.getElementById("scanMatchState").className = "font-bold text-slate-700";
+      document.getElementById("scanBlinkState").textContent = "Menunggu kedip";
+      document.getElementById("scanBlinkState").className = "font-bold text-amber-600";
+    }
+
+    function computeEAR(eyePts) {
+      const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const h = d(eyePts[0], eyePts[3]);
+      return h ? (d(eyePts[1], eyePts[5]) + d(eyePts[2], eyePts[4])) / (2 * h) : 0.3;
+    }
+
+    function beginCameraScanLoop(video) {
+      const canvas = document.getElementById("scanCamCanvas");
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+
+      scanTimer = setInterval(async () => {
+        if (video.paused || video.ended || !activeSession) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const det = await faceapi
+          .detectSingleFace(video, opts)
+          .withFaceLandmarks(true)
+          .withFaceDescriptor();
+
+        if (!det) {
+          isFaceMatchedToSession = false;
+          currentFaceDist = null;
+          document.getElementById("scanMatchState").textContent = "Wajah tidak terdeteksi";
+          document.getElementById("scanMatchState").className = "font-bold text-slate-600";
+          return;
+        }
+
+        const box = det.detection.box;
+        ctx.strokeStyle = blinkVerified && isFaceMatchedToSession ? "#22c55e" : "#f59e0b";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+        let minDist = Infinity;
+        for (const arr of activeSession.descriptors) {
+          const dist = faceapi.euclideanDistance(det.descriptor, new Float32Array(arr));
+          if (dist < minDist) minDist = dist;
+        }
+
+        if (minDist <= Number(cfg.faceThreshold)) {
+          isFaceMatchedToSession = true;
+          currentFaceDist = minDist;
+          document.getElementById("scanMatchState").textContent = `Cocok (${minDist.toFixed(2)})`;
+          document.getElementById("scanMatchState").className = "font-bold text-emerald-700";
+        } else {
+          isFaceMatchedToSession = false;
+          currentFaceDist = minDist;
+          document.getElementById("scanMatchState").textContent = `Bukan ${activeSession.nama.split(" ")[0]} (${minDist.toFixed(2)})`;
+          document.getElementById("scanMatchState").className = "font-bold text-red-600";
+        }
+
+        const ear = (computeEAR(det.landmarks.getLeftEye()) + computeEAR(det.landmarks.getRightEye())) / 2;
+        const closed = ear < 0.21;
+        if (closed) {
+          closedFrameCount++;
+        } else {
+          if (closedFrameCount >= 1 && wasEyeClosed && Date.now() >= cooldownUntil) {
+            blinkVerified = true;
+            document.getElementById("scanBlinkState").textContent = "Kedipan Terverifikasi";
+            document.getElementById("scanBlinkState").className = "font-bold text-emerald-600";
+          }
+          closedFrameCount = 0;
+        }
+        wasEyeClosed = closed;
+
+        await executeAutoAttendanceIfReady();
+      }, 250);
+    }
+
+    // ==================== GPS & VALIDASI LOKASI INDUK PUSKESMAS ====================
+    function updateGPS() {
+      if (!navigator.geolocation) {
+        document.getElementById("gpsInfoLine").textContent = "GPS: Tidak didukung";
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          currentGps = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            acc: Math.round(pos.coords.accuracy)
+          };
+          renderGpsStatus();
+        },
+        () => {
+          currentGps = null;
+          document.getElementById("gpsInfoLine").textContent = "GPS: Izin lokasi ditolak / tidak aktif";
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function calcDistMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const rad = (d) => (d * Math.PI) / 180;
+      const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+        Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function renderGpsStatus() {
+      if (!currentGps) return;
+      const dist = calcDistMeters(currentGps.lat, currentGps.lng, Number(cfg.latPusat), Number(cfg.lngPusat));
+      const inRad = dist <= Number(cfg.radiusMeter);
+      const indukLabel = cfg.namaLokasiInduk || "Induk UPTD Puskesmas Sampanahan";
+      document.getElementById("gpsInfoLine").textContent =
+        `${indukLabel}: ${dist}m / maks ${cfg.radiusMeter}m (${inRad ? "Dalam Radius Induk PKM" : "Luar Radius Induk PKM"}) • ±${currentGps.acc}m`;
+    }
+
+    function toggleKeteranganDL() {
+      const isDL = document.getElementById("absenLokasiJenis").value === "Dinas Luar";
+      document.getElementById("kolomKetDL").classList.toggle("hidden", !isDL);
+    }
+
+    function isLocationReady() {
+      if (!currentGps) return false;
+      const jenis = document.getElementById("absenLokasiJenis").value;
+      if (jenis === "Dinas Luar") {
+        return document.getElementById("inputKetDL").value.trim().length > 0;
+      }
+      const dist = calcDistMeters(currentGps.lat, currentGps.lng, Number(cfg.latPusat), Number(cfg.lngPusat));
+      return dist <= Number(cfg.radiusMeter);
+    }
+
+    async function executeAutoAttendanceIfReady() {
+      if (isSavingAuto) return;
+      if (Date.now() < cooldownUntil) return;
+      if (!activeSession || !isFaceMatchedToSession || !blinkVerified || !isLocationReady()) return;
+
+      const plan = getSessionTodayPlan();
+      if (plan.action === "DONE" || plan.action === "NONE") {
+        closeScanModal();
+        showAlert("Absen Masuk & Pulang hari ini sudah lengkap.", "info");
+        return;
+      }
+
+      isSavingAuto = true;
+      try {
+        const now = getCorrectedNow();
+        const tgl = formatDateYYYYMMDD(now);
+        const jam = formatTimeHHMMSS(now);
+        const jenis = document.getElementById("absenLokasiJenis").value;
+        const ketDL = document.getElementById("inputKetDL").value.trim();
+        const dist = calcDistMeters(currentGps.lat, currentGps.lng, Number(cfg.latPusat), Number(cfg.lngPusat));
+        const docId = `${activeSession.id}_${tgl}`;
+        const docRef = db.collection("absensi").doc(docId);
+
+        if (plan.action === "MASUK") {
+          let statusKehadiran = "Hadir";
+          if (jenis === "Dinas Luar") {
+            statusKehadiran = "Dinas Luar";
+          } else {
+            const [bh, bm] = String(cfg.batasJamMasuk || "07:30").split(":").map(Number);
+            if (now.getHours() * 60 + now.getMinutes() > bh * 60 + bm) {
+              statusKehadiran = "Terlambat";
+            }
+          }
+
+          const payload = {
+            tanggal: tgl,
+            pegawaiId: activeSession.id,
+            nrpKwt: activeSession.nrpKwt || "-",
+            username: activeSession.username || "",
+            nama: activeSession.nama,
+            jabatan: activeSession.jabatan,
+            unit: activeSession.unit,
+            statusKepegawaian: activeSession.statusKepegawaian,
+            jamMasuk: jam,
+            jamPulang: plan.rec && plan.rec.jamPulang ? plan.rec.jamPulang : null,
+            statusKehadiran,
+            jenisLokasi: jenis,
+            keteranganLokasi: jenis === "Dinas Luar" ? ketDL : (cfg.namaLokasiInduk || "Induk Puskesmas"),
+            jarakMeter: dist,
+            koordinatMasuk: { lat: currentGps.lat, lng: currentGps.lng },
+            faceDistanceMasuk: Number((currentFaceDist ?? 0).toFixed(3)),
+            livenessPassed: true,
+            waktuServerMasukMs: now.getTime(),
+            waktuLokalHpMs: Date.now(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+
+          await docRef.set(payload, { merge: true });
+          todayAttendance.set(docId, { ...payload, updatedAt: null });
+          cooldownUntil = Date.now() + COOLDOWN_DURATION_MS;
+          closeScanModal();
+          refreshHeroAttendanceCard();
+          renderTodayAttendanceTable();
+          showAlert(`Absen MASUK otomatis berhasil untuk ${activeSession.nama} pukul ${jam} (${statusKehadiran}).`, "success");
+        } else if (plan.action === "PULANG") {
+          const patch = {
+            jamPulang: jam,
+            koordinatPulang: { lat: currentGps.lat, lng: currentGps.lng },
+            faceDistancePulang: Number((currentFaceDist ?? 0).toFixed(3)),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+          await docRef.set(patch, { merge: true });
+          const existing = todayAttendance.get(docId) || {};
+          todayAttendance.set(docId, { ...existing, ...patch });
+          overridePulangArmed = false;
+          cooldownUntil = Date.now() + COOLDOWN_DURATION_MS;
+          closeScanModal();
+          refreshHeroAttendanceCard();
+          renderTodayAttendanceTable();
+          showAlert(`Absen PULANG otomatis berhasil untuk ${activeSession.nama} pukul ${jam}.`, "success");
+        }
+      } catch (err) {
+        closeScanModal();
+        showAlert("Gagal menyimpan absensi: " + err.message, "error");
+      } finally {
+        isSavingAuto = false;
+      }
+    }
+
+    // ==================== DATA HARIAN & REKAP PRIBADI ====================
+    async function loadTodayLeaves() {
+      const today = formatDateYYYYMMDD();
+      try {
+        const snap = await db.collection("izin_cuti_dl").where("tanggalMulai", "<=", today).get();
+        todayLeaves = snap.docs.map((d) => d.data()).filter((x) => x.tanggalMulai <= today && x.tanggalSelesai >= today);
+        localStorage.setItem("blud_leaves_" + today, JSON.stringify(todayLeaves));
+      } catch (_) {
+        const raw = localStorage.getItem("blud_leaves_" + today);
+        if (raw) todayLeaves = JSON.parse(raw);
+      }
+      refreshHeroAttendanceCard();
+    }
+
+    async function loadTodayAttendance() {
+      const today = formatDateYYYYMMDD();
+      try {
+        const snap = await db.collection("absensi").where("tanggal", "==", today).get();
+        todayAttendance.clear();
+        snap.forEach((doc) => {
+          const d = doc.data();
+          todayAttendance.set(`${d.pegawaiId}_${today}`, d);
+        });
+        localStorage.setItem("blud_today_map_" + today, JSON.stringify(Array.from(todayAttendance.entries())));
+      } catch (_) {
+        const raw = localStorage.getItem("blud_today_map_" + today);
+        if (raw) todayAttendance = new Map(JSON.parse(raw));
+      }
+      refreshHeroAttendanceCard();
+      renderTodayAttendanceTable();
+    }
+
+    function renderTodayAttendanceTable() {
+      const tbody = document.getElementById("todayAttendanceBody");
+      const rows = Array.from(todayAttendance.values()).sort((a, b) => (a.jamMasuk || "").localeCompare(b.jamMasuk || ""));
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-3.5 text-center text-slate-400">Belum ada kehadiran tercatat hari ini.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((r) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-semibold text-slate-900">${escapeHtml(r.nama)}</td>
+          <td class="p-2.5 text-slate-600">${escapeHtml(r.unit || "-")}</td>
+          <td class="p-2.5 font-mono font-semibold text-emerald-700">${escapeHtml(r.jamMasuk || "-")}</td>
+          <td class="p-2.5 font-mono font-semibold text-blue-800">${escapeHtml(r.jamPulang || "-")}</td>
+          <td class="p-2.5 font-bold">${escapeHtml(r.statusKehadiran || "-")}</td>
+          <td class="p-2.5 text-slate-600">${escapeHtml(r.keteranganLokasi || r.jenisLokasi || "-")}</td>
+        </tr>
+      `).join("");
+    }
+
+    function expandDateSpan(s1, s2, minD, maxD) {
+      const out = [];
+      const cur = new Date(s1 + "T00:00:00");
+      const end = new Date(s2 + "T00:00:00");
+      while (cur <= end) {
+        const dStr = formatDateYYYYMMDD(cur);
+        if ((!minD || dStr >= minD) && (!maxD || dStr <= maxD)) out.push(dStr);
+        cur.setDate(cur.getDate() + 1);
+      }
+      return out;
+    }
+
+    async function loadMyPersonalRekap() {
+      if (!activeSession) return;
+      const mode = document.getElementById("myRekapMode").value;
+      const isDaily = mode === "harian";
+      document.getElementById("myRekapDate").classList.toggle("hidden", !isDaily);
+      document.getElementById("myRekapMonth").classList.toggle("hidden", isDaily);
+
+      let startStr, endStr;
+      if (isDaily) {
+        startStr = endStr = document.getElementById("myRekapDate").value;
+      } else {
+        const bln = document.getElementById("myRekapMonth").value;
+        startStr = `${bln}-01`;
+        endStr = `${bln}-31`;
+      }
+
+      const tbody = document.getElementById("myPersonalRekapBody");
+      try {
+        const absSnap = await db.collection("absensi")
+          .where("pegawaiId", "==", activeSession.id)
+          .where("tanggal", ">=", startStr)
+          .where("tanggal", "<=", endStr)
+          .get();
+
+        const lvSnap = await db.collection("izin_cuti_dl")
+          .where("pegawaiId", "==", activeSession.id)
+          .where("tanggalMulai", "<=", endStr)
+          .get();
+
+        const mapByDate = new Map();
+        absSnap.forEach((doc) => {
+          const r = doc.data();
+          mapByDate.set(r.tanggal, {
+            tanggal: r.tanggal,
+            jamMasuk: r.jamMasuk || "-",
+            jamPulang: r.jamPulang || "-",
+            status: r.statusKehadiran || "Hadir",
+            keterangan: r.keteranganLokasi || r.jenisLokasi || "-"
+          });
+        });
+
+        lvSnap.forEach((doc) => {
+          const lv = doc.data();
+          if (lv.tanggalSelesai < startStr) return;
+          const dates = expandDateSpan(lv.tanggalMulai, lv.tanggalSelesai, startStr, endStr);
+          dates.forEach((tgl) => {
+            if (!mapByDate.has(tgl)) {
+              mapByDate.set(tgl, {
+                tanggal: tgl,
+                jamMasuk: "-",
+                jamPulang: "-",
+                status: lv.jenis,
+                keterangan: lv.keterangan || lv.jenis
+              });
+            }
+          });
+        });
+
+        const rows = Array.from(mapByDate.values()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="p-3.5 text-center text-slate-400">Belum ada riwayat kehadiran pada periode ini.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map((r) => `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2.5 font-mono">${escapeHtml(r.tanggal)}</td>
+            <td class="p-2.5 font-mono text-emerald-700 font-semibold">${escapeHtml(r.jamMasuk)}</td>
+            <td class="p-2.5 font-mono text-blue-800 font-semibold">${escapeHtml(r.jamPulang)}</td>
+            <td class="p-2.5 font-bold">${escapeHtml(r.status)}</td>
+            <td class="p-2.5 text-slate-600">${escapeHtml(r.keterangan)}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-3.5 text-center text-slate-400">Tidak dapat memuat rekap saat ini (${escapeHtml(err.message)}).</td></tr>`;
+      }
+    }
+
+    function showAlert(msg, type = "info") {
+      const box = document.getElementById("appAlert");
+      const styles = {
+        success: "bg-emerald-50 text-emerald-950 border-emerald-300",
+        error: "bg-red-50 text-red-950 border-red-300",
+        warn: "bg-amber-50 text-amber-950 border-amber-300",
+        info: "bg-blue-50 text-blue-950 border-blue-300"
+      };
+      box.className = `p-3.5 rounded-2xl text-sm font-semibold border shadow-sm ${styles[type] || styles.info}`;
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
