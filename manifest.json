@@ -1,0 +1,19 @@
+{
+  "name": "E-Absensi Nakes BLUD — Puskesmas Sampanahan",
+  "short_name": "Absensi PKM",
+  "description": "PWA Absensi Kehadiran Harian Nakes BLUD UPTD Puskesmas Sampanahan",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3063/3063822.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
