@@ -1,4 +1,4 @@
-const CACHE_NAME = "absensi-pkm-sampanahan-v1";
+const CACHE_NAME = "absensi-pkm-sampanahan-v2";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
