@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Izin, Cuti, DL & Rekap — UPTD Puskesmas Sampanahan</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script defer src="./gas-client.js"></script>
+  <script defer src="./firebase-config.js"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      .print-head { display: block !important; }
+      body { background: #fff !important; color: #000 !important; }
+    }
+    .print-head { display: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
+
+  <header class="no-print bg-blue-950 text-white shadow sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span class="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">UPTD Puskesmas Sampanahan</span>
+        <h1 class="font-bold text-base sm:text-lg leading-tight">Izin, Cuti, DL & Rekap Kehadiran BLUD</h1>
+        <p class="text-xs text-blue-200">Gabungan log absen masuk/pulang dan pencatatan Izin, Cuti, serta Dinas Luar</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <a href="./index.html" class="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-700 font-semibold">Portal Absen</a>
+        <a href="./admin.html" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 font-semibold">Admin</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="print-head p-4 border-b mb-4">
+    <h2 class="text-lg font-bold">LAPORAN REKAPITULASI KEHADIRAN NAKES BLUD — UPTD PUSKESMAS SAMPANAHAN</h2>
+    <p id="printSub" class="text-xs text-slate-600"></p>
+  </div>
+
+  <main class="max-w-6xl mx-auto px-4 pt-4 space-y-5">
+    <div id="rekapAlert" class="no-print hidden p-3 rounded-xl text-sm font-medium border"></div>
+
+    <!-- Form Input Izin / Cuti / DL -->
+    <section class="no-print bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm">
+      <h2 class="font-bold text-base border-b pb-2">1. Input Pencatatan Izin, Cuti & DL</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Nakes BLUD *</label>
+          <select id="lvPegawai" class="w-full border rounded-xl px-3 py-2 text-sm bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Jenis *</label>
+          <select id="lvJenis" class="w-full border rounded-xl px-3 py-2 text-sm bg-white">
+            <option value="Izin">Izin</option>
+            <option value="Cuti">Cuti</option>
+            <option value="DL">DL (Dinas Luar)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Tanggal Mulai *</label>
+          <input id="lvMulai" type="date" class="w-full border rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Tanggal Selesai *</label>
+          <input id="lvSelesai" type="date" class="w-full border rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Keterangan</label>
+          <input id="lvKet" type="text" placeholder="Keperluan / Surat Tugas" class="w-full border rounded-xl px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button onclick="saveLeaveRecord()" class="bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold px-5 py-2.5 rounded-xl">
+          Simpan Izin / Cuti / DL
+        </button>
+      </div>
+    </section>
+
+    <!-- Rekap Kehadiran Gabungan -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-sm">
+      <div class="no-print flex flex-wrap items-end justify-between gap-3 border-b pb-3">
+        <div class="flex flex-wrap gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Periode</label>
+            <select id="periodeType" onchange="loadCombinedRekap()" class="border rounded-xl px-3 py-2 text-sm bg-white">
+              <option value="harian">Harian</option>
+              <option value="bulanan">Bulanan</option>
+            </select>
+          </div>
+          <div id="boxTgl">
+            <label class="block text-xs font-semibold mb-1">Tanggal</label>
+            <input id="filterTgl" type="date" onchange="loadCombinedRekap()" class="border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div id="boxBln" class="hidden">
+            <label class="block text-xs font-semibold mb-1">Bulan</label>
+            <input id="filterBln" type="month" onchange="loadCombinedRekap()" class="border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Pegawai</label>
+            <select id="filterPeg" onchange="applyRekapFilters()" class="border rounded-xl px-3 py-2 text-sm bg-white">
+              <option value="ALL">Semua Nakes</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Status</label>
+            <select id="filterSt" onchange="applyRekapFilters()" class="border rounded-xl px-3 py-2 text-sm bg-white">
+              <option value="ALL">Semua Status</option>
+              <option value="Hadir">Hadir</option>
+              <option value="Terlambat">Terlambat</option>
+              <option value="Dinas Luar">Dinas Luar</option>
+              <option value="Izin">Izin</option>
+              <option value="Cuti">Cuti</option>
+              <option value="DL">DL</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="downloadXLSX()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+            Export .XLSX
+          </button>
+          <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+            Cetak / PDF
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 border-b">
+              <th class="p-2">Tanggal</th>
+              <th class="p-2">ID</th>
+              <th class="p-2">Nama Nakes</th>
+              <th class="p-2">Unit</th>
+              <th class="p-2">Jam Masuk</th>
+              <th class="p-2">Jam Pulang</th>
+              <th class="p-2">Status</th>
+              <th class="p-2">Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="combinedRows" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let db, pegawaiMap = new Map(), combinedData = [], filteredData = [];
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      registerAppServiceWorker();
+      db = getDb();
+      await syncClockOffset();
+      const today = formatDateYYYYMMDD();
+      document.getElementById("lvMulai").value = today;
+      document.getElementById("lvSelesai").value = today;
+      document.getElementById("filterTgl").value = today;
+      document.getElementById("filterBln").value = today.slice(0, 7);
+
+      await loadPegawaiDropdowns();
+      await loadCombinedRekap();
+    });
+
+    async function loadPegawaiDropdowns() {
+      let list = [];
+      try {
+        const snap = await db.collection("pegawai").get();
+        list = snap.docs.map((d) => d.data()).sort((a, b) => (a.nama || "").localeCompare(b.nama || ""));
+        localStorage.setItem("blud_pegawai_list", JSON.stringify(list));
+      } catch (_) {
+        const c = localStorage.getItem("blud_pegawai_list");
+        if (c) list = JSON.parse(c);
+      }
+      pegawaiMap.clear();
+      list.forEach((p) => pegawaiMap.set(p.id, p));
+
+      const lvSel = document.getElementById("lvPegawai");
+      lvSel.innerHTML = list.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.id)} - ${escapeHtml(p.nama)}</option>`).join("");
+
+      const fSel = document.getElementById("filterPeg");
+      fSel.innerHTML = `<option value="ALL">Semua Nakes</option>` +
+        list.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.id)} - ${escapeHtml(p.nama)}</option>`).join("");
+    }
+
+    async function saveLeaveRecord() {
+      const pegId = document.getElementById("lvPegawai").value;
+      const jenis = document.getElementById("lvJenis").value;
+      const tanggalMulai = document.getElementById("lvMulai").value;
+      const tanggalSelesai = document.getElementById("lvSelesai").value;
+      const keterangan = document.getElementById("lvKet").value.trim();
+
+      if (!pegId || !tanggalMulai || !tanggalSelesai) {
+        showRekapAlert("Lengkapi Nakes, Jenis, dan Tanggal.", "error");
+        return;
+      }
+      if (tanggalSelesai < tanggalMulai) {
+        showRekapAlert("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.", "error");
+        return;
+      }
+
+      const p = pegawaiMap.get(pegId) || { nama: pegId, unit: "-" };
+      try {
+        await db.collection("izin_cuti_dl").add({
+          pegawaiId: pegId,
+          nama: p.nama,
+          unit: p.unit || "-",
+          jenis,
+          tanggalMulai,
+          tanggalSelesai,
+          keterangan,
+          createdAt: new Date().toISOString()
+        });
+        document.getElementById("lvKet").value = "";
+        showRekapAlert(`Data ${jenis} untuk ${p.nama} berhasil disimpan.`, "success");
+        await loadCombinedRekap();
+      } catch (e) {
+        showRekapAlert("Gagal menyimpan data: " + e.message, "error");
+      }
+    }
+
+    function expandDatesInRange(startStr, endStr, minBound, maxBound) {
+      const out = [];
+      const cur = new Date(startStr + "T00:00:00");
+      const end = new Date(endStr + "T00:00:00");
+      while (cur <= end) {
+        const s = formatDateYYYYMMDD(cur);
+        if ((!minBound || s >= minBound) && (!maxBound || s <= maxBound)) {
+          out.push(s);
+        }
+        cur.setDate(cur.getDate() + 1);
+      }
+      return out;
+    }
+
+    async function loadCombinedRekap() {
+      const mode = document.getElementById("periodeType").value;
+      document.getElementById("boxTgl").classList.toggle("hidden", mode !== "harian");
+      document.getElementById("boxBln").classList.toggle("hidden", mode !== "bulanan");
+
+      let startDate, endDate;
+      if (mode === "harian") {
+        startDate = endDate = document.getElementById("filterTgl").value;
+      } else {
+        const bln = document.getElementById("filterBln").value;
+        startDate = `${bln}-01`;
+        endDate = `${bln}-31`;
+      }
+      document.getElementById("printSub").textContent = `Periode: ${startDate} s/d ${endDate}`;
+
+      try {
+        const absSnap = await db.collection("absensi")
+          .where("tanggal", ">=", startDate)
+          .where("tanggal", "<=", endDate)
+          .get();
+
+        const lvSnap = await db.collection("izin_cuti_dl")
+          .where("tanggalMulai", "<=", endDate)
+          .get();
+
+        const rows = [];
+        const coveredKeys = new Set();
+
+        absSnap.forEach((d) => {
+          const r = d.data();
+          coveredKeys.add(`${r.tanggal}_${r.pegawaiId}`);
+          rows.push({
+            tanggal: r.tanggal,
+            pegawaiId: r.pegawaiId,
+            nama: r.nama,
+            unit: r.unit || "-",
+            jamMasuk: r.jamMasuk || "-",
+            jamPulang: r.jamPulang || "-",
+            status: r.statusKehadiran || "Hadir",
+            keterangan: r.keteranganLokasi || r.jenisLokasi || "-"
+          });
+        });
+
+        lvSnap.forEach((d) => {
+          const lv = d.data();
+          if (lv.tanggalSelesai < startDate) return;
+          const days = expandDatesInRange(lv.tanggalMulai, lv.tanggalSelesai, startDate, endDate);
+          days.forEach((tgl) => {
+            const key = `${tgl}_${lv.pegawaiId}`;
+            if (!coveredKeys.has(key)) {
+              rows.push({
+                tanggal: tgl,
+                pegawaiId: lv.pegawaiId,
+                nama: lv.nama,
+                unit: lv.unit || "-",
+                jamMasuk: "-",
+                jamPulang: "-",
+                status: lv.jenis,
+                keterangan: lv.keterangan || lv.jenis
+              });
+            }
+          });
+        });
+
+        rows.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.nama.localeCompare(b.nama));
+        combinedData = rows;
+        applyRekapFilters();
+      } catch (e) {
+        showRekapAlert("Gagal memuat rekap: " + e.message, "error");
+      }
+    }
+
+    function applyRekapFilters() {
+      const peg = document.getElementById("filterPeg").value;
+      const st = document.getElementById("filterSt").value;
+      filteredData = combinedData.filter((r) => {
+        const mPeg = peg === "ALL" || r.pegawaiId === peg;
+        const mSt = st === "ALL" || r.status === st;
+        return mPeg && mSt;
+      });
+
+      const tbody = document.getElementById("combinedRows");
+      if (!filteredData.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">Tidak ada data rekap.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredData.map((r) => `
+        <tr>
+          <td class="p-2 font-mono">${escapeHtml(r.tanggal)}</td>
+          <td class="p-2 font-mono">${escapeHtml(r.pegawaiId)}</td>
+          <td class="p-2 font-semibold">${escapeHtml(r.nama)}</td>
+          <td class="p-2">${escapeHtml(r.unit)}</td>
+          <td class="p-2 font-mono">${escapeHtml(r.jamMasuk)}</td>
+          <td class="p-2 font-mono">${escapeHtml(r.jamPulang)}</td>
+          <td class="p-2 font-bold">${escapeHtml(r.status)}</td>
+          <td class="p-2">${escapeHtml(r.keterangan)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function downloadXLSX() {
+      if (!filteredData.length) {
+        showRekapAlert("Tidak ada data untuk di-export.", "warn");
+        return;
+      }
+      const ws = XLSX.utils.json_to_sheet(filteredData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Rekap BLUD");
+      const mode = document.getElementById("periodeType").value;
+      const label = mode === "harian" ? document.getElementById("filterTgl").value : document.getElementById("filterBln").value;
+      XLSX.writeFile(wb, `Rekap_Kehadiran_BLUD_${label}.xlsx`);
+    }
+
+    function showRekapAlert(msg, type = "info") {
+      const el = document.getElementById("rekapAlert");
+      const map = {
+        success: "bg-emerald-50 text-emerald-900 border-emerald-300",
+        error: "bg-red-50 text-red-900 border-red-300",
+        warn: "bg-amber-50 text-amber-900 border-amber-300",
+        info: "bg-sky-50 text-sky-900 border-sky-300"
+      };
+      el.className = `no-print p-3 rounded-xl text-sm font-medium border ${map[type] || map.info}`;
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
