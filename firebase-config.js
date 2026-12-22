@@ -1,13 +1,14 @@
 // ============================================================================
-// MODUL FIREBASE CLOUD FIRESTORE TAHAN BANTING - UPTD PUSKESMAS SAMPANAHAN
+// MODUL FIREBASE CLOUD FIRESTORE TAHAN BANTING (COMPAT SDK)
+// Proyek: absensiblud-7b590 | UPTD Puskesmas Sampanahan
 // ============================================================================
 const FIREBASE_CONFIG = {
-  apiKey: "GANTI_API_KEY",
-  authDomain: "GANTI_PROJECT.firebaseapp.com",
-  projectId: "GANTI_PROJECT_ID",
-  storageBucket: "GANTI_PROJECT.appspot.com",
-  messagingSenderId: "GANTI_SENDER_ID",
-  appId: "GANTI_APP_ID"
+  apiKey: "AIzaSyCYWyOctwKTWvUldtYxFytkeeaVGeRy8dk",
+  authDomain: "absensiblud-7b590.firebaseapp.com",
+  projectId: "absensiblud-7b590",
+  storageBucket: "absensiblud-7b590.firebasestorage.app",
+  messagingSenderId: "171949708823",
+  appId: "1:171949708823:web:789da42cf16586f1196e52"
 };
 
 const DEFAULT_SETTINGS = {
@@ -25,7 +26,6 @@ const PENDING_WRITES_KEY = "blud_pending_writes";
 const CLOCK_OFFSET_KEY = "blud_clock_offset_ms";
 const GAS_PUBLIC_CONFIG_KEY = "blud_gas_public_config";
 const GLOBAL_SETTINGS_KEY = "blud_global_settings";
-const PEGAWAI_LIST_KEY = "blud_pegawai_list";
 
 let _db = null;
 let _persistencePromise = null;
@@ -80,7 +80,7 @@ function getDb() {
     return _db;
   }
   if (typeof firebase === "undefined" || !firebase.firestore) {
-    throw new Error("Firebase Firestore SDK belum termuat.");
+    throw new Error("Firebase Compat SDK (app & firestore) belum termuat.");
   }
   if (!firebase.apps.length) {
     firebase.initializeApp(getEffectiveFirebaseConfig());
@@ -157,7 +157,7 @@ function formatTimeHHMMSS(dateObj = getCorrectedNow()) {
   return `${hh}:${mm}:${ss}`;
 }
 
-// ==================== ANTREAN TULIS OFFLINE CADANGAN ====================
+// ==================== ANTREAN TULIS CADANGAN (blud_pending_writes) ====================
 function readPendingQueue() {
   try {
     const raw = localStorage.getItem(PENDING_WRITES_KEY);
@@ -180,7 +180,7 @@ function enqueuePendingWrite(entry) {
   const item = {
     queueId,
     collection: entry.collection,
-    docId: entry.docId,
+    docId: String(entry.docId),
     data: entry.data,
     merge: entry.merge !== false,
     queuedAt: new Date().toISOString()
@@ -199,7 +199,7 @@ function removePendingWrite(queueId) {
   writePendingQueue(list);
 }
 
-function withTimeout(promise, ms = 7000) {
+function withTimeout(promise, ms = 7500) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error("Waktu koneksi Firestore habis (timeout)."));
@@ -221,13 +221,13 @@ function sanitizeForQueue(obj) {
   Object.keys(obj || {}).forEach((k) => {
     const v = obj[k];
     if (typeof v === "function") return;
-    if (v && typeof v === "object" && typeof v.isEqual === "function") return; // FieldValue sentinel
+    if (v && typeof v === "object" && typeof v.isEqual === "function") return;
     out[k] = v;
   });
   return out;
 }
 
-// Tulis idempotent dengan merge + fallback antrean lokal bila gagal/timeout
+// Tulis deterministik + merge + fallback antrean lokal blud_pending_writes
 async function writeFirestoreResilient(collectionName, docId, payload, options = {}) {
   const merge = options.merge !== false;
   const queueId = options.queueId || `${collectionName}__${docId}`;
@@ -240,7 +240,6 @@ async function writeFirestoreResilient(collectionName, docId, payload, options =
     updatedAt: getSafeServerTimestamp()
   };
 
-  // Selalu simpan salinan antrean aman dulu agar tidak hilang bila tab tertutup saat sinyal drop
   enqueuePendingWrite({
     queueId,
     collection: collectionName,
@@ -262,13 +261,15 @@ async function writeFirestoreResilient(collectionName, docId, payload, options =
     removePendingWrite(queueId);
     return { ok: true, queued: false, offline: false };
   } catch (err) {
-    console.warn(`Tulis ${collectionName}/${docId} masuk antrean lokal:`, err);
+    console.warn(`Tulis ${collectionName}/${docId} masuk antrean blud_pending_writes:`, err);
     return { ok: true, queued: true, offline: false, error: err };
   }
 }
 
 async function flushPendingFirestoreWrites() {
-  if (_isFlushingQueue || !navigator.onLine) return { flushed: 0, remaining: readPendingQueue().length };
+  if (_isFlushingQueue || !navigator.onLine) {
+    return { flushed: 0, remaining: readPendingQueue().length };
+  }
   const queue = readPendingQueue();
   if (!queue.length) return { flushed: 0, remaining: 0 };
 
@@ -289,9 +290,7 @@ async function flushPendingFirestoreWrites() {
         );
         removePendingWrite(item.queueId);
         flushedCount++;
-      } catch (_) {
-        // Biarkan item tetap di antrean untuk dicoba pada siklus berikutnya
-      }
+      } catch (_) {}
     }
   } finally {
     _isFlushingQueue = false;
@@ -300,7 +299,7 @@ async function flushPendingFirestoreWrites() {
   return { flushed: flushedCount, remaining: readPendingQueue().length };
 }
 
-// ==================== PENGATURAN GLOBAL & CACHE LOKAL ====================
+// ==================== PENGATURAN GLOBAL ====================
 async function getGlobalSettings() {
   let cfg = { ...DEFAULT_SETTINGS };
   try {
@@ -331,7 +330,7 @@ async function getGlobalSettings() {
 
   try {
     const db = getDb();
-    const doc = await withTimeout(db.collection("pengaturan").doc("global").get(), 6000);
+    const doc = await withTimeout(db.collection("pengaturan").doc("global").get(), 6500);
     if (doc && doc.exists) {
       cfg = { ...cfg, ...doc.data() };
       localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(cfg));
@@ -373,7 +372,6 @@ async function queryAbsensiByDateRange(startDate, endDate, pegawaiId = null) {
       });
     }
   } catch (_) {
-    // Fallback baca cache lokal hari ini bila perlu
     if (startDate && endDate && startDate === endDate) {
       try {
         const raw = localStorage.getItem("blud_today_map_" + startDate);
@@ -434,7 +432,7 @@ async function queryLeavesOverlappingRange(startDate, endDate, pegawaiId = null)
   return list;
 }
 
-// ==================== LIFECYCLE PWA & UTILITAS ====================
+// ==================== PWA SERVICE WORKER & HTML ESCAPE ====================
 function registerAppServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch((err) => {
